@@ -36,7 +36,7 @@
 void remove_connection(struct fcrondyn_cl **client,
                        struct fcrondyn_cl *prev_client, select_instance * si);
 void exe_cmd(struct fcrondyn_cl *client);
-#ifdef SO_PEERCRED              /* linux */
+#if defined(SO_PEERCRED) && defined(SO_PASSCRED)        /* linux */
 void auth_client_so_peercred(struct fcrondyn_cl *client);
 #elif defined(HAVE_GETPEERUCRED) || defined(HAVE_GETPEEREID)    /* resp. solaris 10 and Free/OpenBSD) */
 void auth_client_getpeer(struct fcrondyn_cl *client);
@@ -231,7 +231,7 @@ auth_client_getpeer(struct fcrondyn_cl *client)
 
 
 
-#ifdef SO_PEERCRED
+#if defined(SO_PEERCRED) && defined(SO_PASSCRED)
 void
 auth_client_so_peercred(struct fcrondyn_cl *client)
     /* check client identity by reading its credentials from the socket
@@ -277,7 +277,7 @@ auth_client_so_peercred(struct fcrondyn_cl *client)
             cred.gid, client->fcl_user);
 
 }
-#endif                          /* SO_PEERCRED */
+#endif                          /* SO_PEERCRED && SO_PASSCRED */
 
 void
 auth_client_password(struct fcrondyn_cl *client)
@@ -939,11 +939,11 @@ fcrondyn_socket_check(select_instance *si)
                 debug("Added connection fd : %d - %d connections", fd,
                       fcrondyn_cl_num);
 
-#ifdef SO_PEERCRED
+#if defined(SO_PEERCRED) && defined(SO_PASSCRED)
                 auth_client_so_peercred(client);
 #elif defined(HAVE_GETPEERUCRED) || defined(HAVE_GETPEEREID)
                 auth_client_getpeer(client);
-#endif                          /* SO_PEERCRED */
+#endif                          /* SO_PEERCRED && SO_PASSCRED */
             }
         }
     }

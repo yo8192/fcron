@@ -1,4 +1,4 @@
-name: Makefile CI
+name: doc
 
 on:
   push:

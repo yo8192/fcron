@@ -2,6 +2,9 @@
 #include "../global.h"
 #include "../fcron.h"
 
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <setjmp.h>             /* setjmp.h is needed by cmocka.h */
 #include <cmocka.h>
 

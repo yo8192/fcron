@@ -1,4 +1,4 @@
-name: CI
+name: tests
 
 on:
   push:
@@ -91,7 +91,7 @@ jobs:
             image: alpine:latest
             install: |
               apk add --no-cache \
-                autoconf automake build-base perl \
+                autoconf automake build-base perl tzdata \
                 cmocka-dev linux-pam-dev readline-dev
             # musl does not support ASan/UBSan in standard Alpine GCC
             test_cmd: make tests SAN_CFLAGS=""
@@ -158,8 +158,8 @@ jobs:
         with:
           usesh: true
           prepare: |
-            pkgin -y update
-            pkgin -y install gmake perl cmocka
+            export PKG_PATH="http://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/$(uname -p)/$(uname -r | cut -d_ -f1)/All"
+            /usr/sbin/pkg_add gmake perl cmocka
           run: |
             export PATH="/usr/pkg/bin:/usr/pkg/sbin:$PATH"
             ./configure --without-sendmail \

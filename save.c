@@ -315,10 +315,17 @@ write_file_to_disk(int fd, struct cf_t *file, time_t time_date)
      * This is to avoid cases where the file name (meta-data) would be updated,
      * and there is a crash before the data is fully written: not sure if that
      * is possible, but better safe than sorry! */
+#if defined(HAVE_FDATASYNC) && HAVE_DECL_FDATASYNC
     if (fdatasync(fd) < 0) {
         error_e("could not fdatasync() %s's fcrontab", file->cf_user);
         return ERR;
     }
+#else
+    if (fsync(fd) < 0) {
+        error_e("could not fsync() %s's fcrontab", file->cf_user);
+        return ERR;
+    }
+#endif
 
     return OK;
 }

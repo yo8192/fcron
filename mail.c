@@ -45,7 +45,7 @@ format_maildisplayname(char *displayname_conf)
         return strdup2("");
     }
 
-    output = (char *)alloc_safe(buf_len * sizeof(char), "output buffer");
+    output = (char *)alloc_safe((buf_len + 1) * sizeof(char), "output buffer");
 
     /* walk the conf_value and rebuild it in buf1 */
     for (ipos = displayname_conf; *ipos; ipos++) {
@@ -53,6 +53,11 @@ format_maildisplayname(char *displayname_conf)
         if (strchr(SPECIAL_MBOX_CHARS, c)) {
             /* insert escape */
             if (c == DQUOTE) {
+                if (cwritten >= buf_len) {
+                    error("Formatted 'displayname' exceeds %u chars", buf_len);
+                    Free_safe(output);
+                    return NULL;
+                }
                 output[cwritten] = BSLASH;
                 cwritten++;
             }
@@ -69,10 +74,11 @@ format_maildisplayname(char *displayname_conf)
 
     if (need_quotes) {
         quoted_output =
-            (char *)alloc_safe(buf_len * sizeof(char), "quoted output buffer");
-        int needed_len = snprintf(quoted_output, buf_len, "\"%s\"", output);
-        if (needed_len >= buf_len) {
-            error("Formatted 'displayname' too long: length:%u > max:%u chars",
+            (char *)alloc_safe((buf_len + 1) * sizeof(char),
+                               "quoted output buffer");
+        int needed_len = snprintf(quoted_output, buf_len + 1, "\"%s\"", output);
+        if (needed_len < 0 || (uint) needed_len > buf_len) {
+            error("Formatted 'displayname' too long: length:%d > max:%u chars",
                   needed_len, buf_len);
             Free_safe(output);
             Free_safe(quoted_output);

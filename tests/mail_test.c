@@ -1,4 +1,7 @@
 /* Prototype test harness, while waiting for integration of a test framework */
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -128,8 +131,27 @@ test_format_displayname_max_size_special_char_overflow(void **state)
     memset(displayname, 'a', MAIL_FROM_VALUE_LEN_MAX * 2);
 
     displayname[0] = DQUOTE;
+    displayname[MAIL_FROM_VALUE_LEN_MAX] = '\0';
     output = format_maildisplayname(displayname);
     assert_null(output);        /* format_displayname: overflow on max size with special char */
+    Free_safe(output);
+    Free_safe(displayname);
+}
+
+static void
+test_format_displayname_dquote_at_max_size_overflow(void **state)
+{
+    char *displayname = NULL;
+    char *output = NULL;
+
+    displayname = (char *)alloc_safe(MAIL_FROM_VALUE_LEN_MAX + 2,
+                                     "displayname buffer");
+    memset(displayname, 'a', MAIL_FROM_VALUE_LEN_MAX);
+    displayname[MAIL_FROM_VALUE_LEN_MAX] = DQUOTE;
+    displayname[MAIL_FROM_VALUE_LEN_MAX + 1] = '\0';
+
+    output = format_maildisplayname(displayname);
+    assert_null(output);
     Free_safe(output);
     Free_safe(displayname);
 }
@@ -201,6 +223,7 @@ main(void)
         cmocka_unit_test(test_format_displayname_max_size_no_special_char),
         cmocka_unit_test
             (test_format_displayname_max_size_special_char_overflow),
+        cmocka_unit_test(test_format_displayname_dquote_at_max_size_overflow),
         cmocka_unit_test(test_make_mailbox_addr),
         cmocka_unit_test(test_make_mailbox_addr_max_size),
         cmocka_unit_test(test_make_mailbox_addr_overflow),
