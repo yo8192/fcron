@@ -35,12 +35,30 @@ jobs:
           fi
 
   linux-ubuntu:
-    name: Ubuntu (${{ matrix.cc }})
-    runs-on: ubuntu-latest
+    name: Ubuntu ${{ matrix.label }} (${{ matrix.cc }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        cc: [ gcc, clang ]
+        include:
+          - os: ubuntu-latest
+            label: latest x86_64
+            cc: gcc
+          - os: ubuntu-latest
+            label: latest x86_64
+            cc: clang
+          - os: ubuntu-24.04
+            label: 24.04 x86_64
+            cc: gcc
+          - os: ubuntu-24.04
+            label: 24.04 x86_64
+            cc: clang
+          - os: ubuntu-26.04-arm
+            label: 26.04 arm64
+            cc: gcc
+          - os: ubuntu-26.04-arm
+            label: 26.04 arm64
+            cc: clang
     steps:
       - uses: actions/checkout@v4
 
@@ -114,6 +132,32 @@ jobs:
       - name: Run unit tests
         run: ${{ matrix.test_cmd }}
 
+  linux-32bit:
+    name: Linux 32-bit (Debian i386)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test in 32-bit i386 container
+        run: |
+          docker run --rm --platform=linux/386 \
+            --network=host \
+            --security-opt seccomp=unconfined \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            i386/debian:bookworm \
+            linux32 sh -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y \
+                autoconf build-essential perl \
+                libcmocka-dev libpam0g-dev libselinux1-dev libaudit-dev libreadline-dev
+              autoconf
+              ./configure --without-sendmail --with-editor=/bin/sh
+              make fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+              ASAN_OPTIONS=detect_leaks=0 make tests
+            '
+
   freebsd:
     name: FreeBSD
     runs-on: ubuntu-latest
@@ -130,6 +174,7 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
+          cache-after-prepare: true
           prepare: |
             pkg install -y gmake perl5 cmocka
           run: |
@@ -157,6 +202,7 @@ jobs:
         uses: vmactions/netbsd-vm@v1
         with:
           usesh: true
+          cache-after-prepare: true
           prepare: |
             export PKG_PATH="http://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/$(uname -p)/$(uname -r | cut -d_ -f1)/All"
             /usr/sbin/pkg_add gmake perl cmocka
@@ -184,6 +230,7 @@ jobs:
         uses: vmactions/openbsd-vm@v1
         with:
           usesh: true
+          cache-after-prepare: true
           prepare: |
             pkg_add gmake cmocka
           run: |
@@ -192,6 +239,45 @@ jobs:
               LDFLAGS="-L/usr/local/lib"
             gmake fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
             gmake tests SAN_CFLAGS=""
+
+  omnios:
+    name: OmniOS (illumos / OpenSolaris)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate configure script
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf
+          autoconf
+
+      - name: Build and test in OmniOS VM
+        uses: vmactions/omnios-vm@v1
+        with:
+          release: r151058-build
+          usesh: true
+          cache-after-prepare: true
+          prepare: |
+            export PATH="/opt/ooce/bin:/usr/gnu/bin:/usr/bin:/usr/sbin:$PATH"
+            if ! command -v cmake >/dev/null 2>&1; then
+              pkg install ooce/developer/cmake || pkg install developer/cmake || [ $? -eq 4 ]
+            fi
+            curl -fsSL https://cmocka.org/files/1.1/cmocka-1.1.8.tar.xz -o /tmp/cmocka.tar.xz
+            xz -dc /tmp/cmocka.tar.xz | tar -C /tmp -xf -
+            cmake -S /tmp/cmocka-1.1.8 -B /tmp/cmocka-build \
+              -DCMAKE_INSTALL_PREFIX=/usr/local \
+              -DWITH_EXAMPLES=OFF -DUNIT_TESTING=OFF
+            cmake --build /tmp/cmocka-build
+            cmake --install /tmp/cmocka-build
+            rm -rf /tmp/cmocka.tar.xz /tmp/cmocka-1.1.8 /tmp/cmocka-build
+          run: |
+            export PATH="/opt/ooce/bin:/usr/gnu/bin:/usr/bin:/usr/sbin:$PATH"
+            ./configure --without-sendmail \
+              CPPFLAGS="-I/usr/local/include" \
+              LDFLAGS="-L/usr/local/lib -Wl,-R/usr/local/lib"
+            gmake -j$(nproc) fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+            gmake -j$(nproc) tests SAN_CFLAGS="" WRAP_LDFLAGS="-Wl,-z,wrap="
 
   macos:
     name: macOS (build)
@@ -208,5 +294,5 @@ jobs:
           ./configure --without-sendmail
 
       - name: Build
-        # Unit tests use ELF objcopy and -Wl,--wrap which Apple's Mach-O linker does not support.
+        # Unit tests use -Wl,--wrap which Apple's Mach-O linker does not support.
         run: gmake fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
