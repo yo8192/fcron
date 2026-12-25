@@ -136,7 +136,7 @@ convert-fcrontab: $(OBJCONV)
 # All for main() to be replaced by cmocka:
 $(TESTS_DIR)/%.test.o: %.o
 	@mkdir -p $(TESTS_DIR)/
-	objcopy $< --globalize-symbol=main --weaken-symbol=main $@
+	objcopy --globalize-symbol=main --weaken-symbol=main $< $@
 
 $(TESTS_DIR)/%.o: $(SRCDIR)/$(TESTS_DIR)/%.c
 	$(CC) $(CFLAGS) -o $@ -c $< -Wno-implicit-function-declaration -Wno-unused-variable
