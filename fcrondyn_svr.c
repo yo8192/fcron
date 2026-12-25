@@ -35,17 +35,13 @@
 
 void remove_connection(struct fcrondyn_cl **client,
                        struct fcrondyn_cl *prev_client, select_instance * si);
-void exe_cmd(struct fcrondyn_cl *client);
 #if defined(SO_PEERCRED) && defined(SO_PASSCRED)        /* linux */
 void auth_client_so_peercred(struct fcrondyn_cl *client);
 #elif defined(HAVE_GETPEERUCRED) || defined(HAVE_GETPEEREID)    /* resp. solaris 10 and Free/OpenBSD) */
 void auth_client_getpeer(struct fcrondyn_cl *client);
 #endif
-void auth_client_password(struct fcrondyn_cl *client);
 void cmd_ls(struct fcrondyn_cl *client, long int *cmd, int fd, int is_root);
 void print_fields(int fd, unsigned char *details);
-void print_line(int fd, struct cl_t *line, unsigned char *details, pid_t pid,
-                int index, time_t until);
 void cmd_on_exeq(struct fcrondyn_cl *client, long int *cmd, int fd,
                  int is_root);
 void cmd_renice(struct fcrondyn_cl *client, long int *cmd, int fd, exe_t * e,
@@ -281,7 +277,18 @@ auth_client_so_peercred(struct fcrondyn_cl *client)
 
 void
 auth_client_password(struct fcrondyn_cl *client)
-    /* check client identity by asking him to input his password */
+    /* Authenticate a connected fcrondyn client using a NUL-delimited
+     * "username\0password\0" credential payload in client->fcl_cmd.
+     * Arguments:
+     *   client - non-NULL client state with valid fcl_sock_fd, fcl_cmd buffer,
+     *            and received byte length fcl_cmd_len.
+     * Preconditions: client != NULL, client->fcl_cmd != NULL.
+     * Postconditions / Invariants:
+     *   Reads strictly within client->fcl_cmd[0 .. fcl_cmd_len - 1] and overwrites
+     *   the credential buffer before returning; sends "1" on success (setting
+     *   client->fcl_user) or "0" on failure/rate-limit lockout (preserving
+     *   auth_fail >= MAX_AUTH_FAIL until AUTH_WAIT seconds have elapsed).
+     * Return value: none. */
 {
     char *pass_cry = NULL;
     char *pass_sys = NULL;
@@ -403,7 +410,20 @@ print_fields(int fd, unsigned char *details)
 void
 print_line(int fd, struct cl_t *line, unsigned char *details, pid_t pid,
            int index, time_t until)
-    /* print some basic fields of a line, and some more if details == 1 */
+    /* Format a single job summary line according to the details bitmask and send
+     * it to the fcrondyn client socket fd.
+     * Arguments:
+     *   fd      - client socket descriptor to send the formatted line to.
+     *   line    - non-NULL job entry (with non-NULL cl_file and cl_shell).
+     *   details - non-NULL FIELD_NUM_SIZE-byte bitmask selecting optional columns.
+     *   pid     - running job PID (used when FIELD_PID is set).
+     *   index   - queue index (used when FIELD_INDEX is set).
+     *   until   - lavg timeout timestamp (used when FIELD_LAVG is set).
+     * Preconditions: line != NULL, line->cl_file != NULL, details != NULL.
+     * Postconditions / Invariants: output is strictly bounded to TERM_LEN bytes
+     *   (including NUL); oversized lines are safely truncated with " (truncated)\n"
+     *   without buffer overflow or unsigned length underflow.
+     * Return value: none. */
 {
     char buf[TERM_LEN];
     int len = 0;
@@ -819,7 +839,16 @@ cmd_run(struct fcrondyn_cl *client, long int *cmd, int fd, int is_root)
 
 void
 exe_cmd(struct fcrondyn_cl *client)
-    /* read command, and call corresponding function */
+    /* Validate and dispatch a binary fcrondyn command received from an
+     * authenticated client.
+     * Arguments:
+     *   client - non-NULL authenticated client with non-NULL fcl_user, fcl_cmd,
+     *            and byte count fcl_cmd_len.
+     * Preconditions: client != NULL, client->fcl_user != NULL, client->fcl_cmd != NULL.
+     * Postconditions / Invariants:
+     *   Rejects truncated command packets (fcl_cmd_len < SOCKET_MSG_LEN * sizeof(long int))
+     *   and unknown command codes by sending "Unknown command.\n" followed by END_STR.
+     * Return value: none. */
 {
     long int *cmd;
     int fd;

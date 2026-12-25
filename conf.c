@@ -26,12 +26,11 @@
 #include "fcron.h"
 
 #include "conf.h"
+#include "conf_priv.h"
 #include "database.h"
 
-int read_file(const char *file_name, cf_t * cf, int is_system_startup);
 int add_line_to_file(cl_t * cl, cf_t * cf, uid_t runas, char *runas_str,
                      time_t t_save, int is_system_startup);
-int read_strn(int fd, char **str, short int size);
 int read_type(int fd, short int *type, short int *size);
 void synchronize_file(char *file_name, int is_system_startup);
 
@@ -384,7 +383,17 @@ synchronize_file(char *file_name, int is_system_startup)
 
 int
 read_strn(int fd, char **str, short int size)
-/* read a "size"-length string in a binary fcrontab file */
+    /* Read a length-prefixed string of exactly size bytes from a binary fcrontab fd.
+     * Arguments:
+     *   fd   - open readable file descriptor positioned at the string bytes.
+     *   str  - non-NULL pointer to destination char* (any prior allocation is freed).
+     *   size - number of bytes to read (must be >= 0).
+     * Preconditions: str != NULL; fd is valid and readable.
+     * Postconditions / Invariants:
+     *   On OK: *str is a newly allocated NUL-terminated buffer of size + 1 bytes
+     *     containing the exact size bytes read from fd; no extra bytes are consumed.
+     *   On ERR: *str is freed and set to NULL.
+     * Return value: OK on success, ERR if size < 0, allocation fails, or short read. */
 {
     if ((*str = calloc(size + 1, sizeof(char))) == NULL)
         goto err;
@@ -437,8 +446,18 @@ read_type(int fd, short int *type, short int *size)
 
 int
 read_file(const char *file_name, cf_t *cf, int is_system_startup)
-    /* read a formated fcrontab.
-     * return ERR on error, OK otherwise */
+    /* Parse a binary fcrontab file into cf and schedule its valid job lines.
+     * Arguments:
+     *   file_name         - non-NULL path to the binary fcrontab file to read.
+     *   cf                - non-NULL zero-initialized cf_t struct to populate.
+     *   is_system_startup - non-zero if called during fcron boot startup.
+     * Preconditions: file_name != NULL, cf != NULL.
+     * Postconditions / Invariants:
+     *   On OK: cf->cf_user, cf->cf_env_list, and cf->cf_line_base are populated
+     *     (each parsed line is prepended to cf->cf_line_base and queued in queue_base).
+     *   On ERR: all partially allocated lines, queue_base entries, cf->cf_env_list,
+     *     and cf->cf_user are cleaned up (no dangling queue_base pointers or leaks).
+     * Return value: OK on success, ERR on I/O, permission, format, or bounds error. */
 {
     FILE *ff = NULL;
     cl_t *cl = NULL;
@@ -891,8 +910,17 @@ add_line_to_file(cl_t *cl, cf_t *cf, uid_t runas, char *runas_str,
 
 void
 delete_file(const char *user_name)
-    /* free a file if user_name is not null 
-     *   otherwise free all files */
+    /* Remove the first cf_t entry matching user_name from file_base and free all
+     * associated lines, queue entries, env list, and file metadata.
+     * Arguments:
+     *   user_name - non-NULL cf_user name identifying the file to delete.
+     * Preconditions: user_name != NULL; exe_list and lavg_list are initialized.
+     * Postconditions / Invariants:
+     *   Only the first matching cf_t in file_base is removed (required by
+     *   synchronize_file()); all of its lines are unlinked from queue_base,
+     *   lavg_list, and serial_array, and all owned memory is freed.
+     *   If no entry matches, file_base is left unchanged.
+     * Return value: none. */
 {
     cf_t *file;
     cf_t *prev_file = NULL;
@@ -1011,8 +1039,15 @@ delete_file(const char *user_name)
 
 void
 save_file(cf_t *arg_file)
-/* Store the informations relatives to the executions
- * of tasks at a defined frequency of system's running time */
+    /* Persist one fcrontab (arg_file) or all fcrontabs in file_base to disk.
+     * Arguments:
+     *   arg_file - specific cf_t to save, or NULL to save every cf_t in file_base.
+     * Preconditions: every saved cf_t has a valid cf_user path and initialized
+     *   cf_env_list; rootuid/rootgid are set to the desired file owner.
+     * Postconditions / Invariants: each target file is written atomically via
+     *   save_file_safe() (write to <cf_user>.tmp, fdatasync, rename to <cf_user>)
+     *   with timestamp now.
+     * Return value: none. */
 {
     cf_t *file = NULL;
     cf_t *start_file = NULL;

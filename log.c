@@ -29,6 +29,7 @@
 #include "fcron.h"
 
 #include "log.h"
+#include "log_priv.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -42,7 +43,6 @@ int dosyslog = 1;
 char *logfile_path = NULL;
 
 
-char *make_msg(const char *append, char *fmt, va_list args);
 void log_syslog_str(int priority, char *msg);
 void log_file_str(int priority, char *msg);
 void log_console_str(int priority, char *msg);
@@ -133,9 +133,21 @@ xcloselog()
 }
 
 
-/* Construct the message string from its parts, and append a string to it */
 char *
 make_msg(const char *append, char *fmt, va_list args)
+    /* Format a log message from fmt/args and optionally append ": <append>",
+     * truncating safely to fit within MAX_MSG bytes.
+     * Arguments:
+     *   append - optional NUL-terminated suffix string (e.g. strerror(errno)), or NULL.
+     *   fmt    - non-NULL printf-style format string.
+     *   args   - initialized va_list matching fmt.
+     * Preconditions: fmt != NULL.
+     * Postconditions / Invariants:
+     *   Allocates MAX_MSG + 1 bytes; never writes past index MAX_MSG; the returned
+     *   string is always NUL-terminated with strlen(msg) <= MAX_MSG (suffixed with
+     *   " (truncated)" when the formatted output reaches or exceeds MAX_MSG).
+     * Return value: newly allocated NUL-terminated message string (caller must free),
+     *   or NULL on allocation failure. */
 {
     int len;
     char *msg = NULL;

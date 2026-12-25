@@ -34,32 +34,53 @@ typedef unsigned char bitstr_t;
 	(1 << ((bit)&0x7))
 
 /* external macros */
-                                /* bytes in a bitstring of nbits bits */
+/* Compute the number of bitstr_t bytes needed to hold nbits bits.
+ * Arguments: nbits - non-negative bit count (<= 0 yields 0).
+ * Invariants / Postconditions: returns ceil(nbits / 8) for nbits > 0, 0 for nbits <= 0.
+ * Return value: number of bytes (integer expression). */
 #define	bitstr_size(nbits) \
 	((((nbits) - 1) >> 3) + 1)
 
-                                /* allocate a bitstring */
+/* Dynamically allocate a zero-initialized bitstring holding nbits bits.
+ * Arguments: nbits - non-negative number of bits to allocate.
+ * Postconditions / Invariants: allocates bitstr_size(nbits) * sizeof(bitstr_t)
+ *   zero-initialized bytes; caller owns the memory and must free() it.
+ * Return value: pointer to the allocated bitstring, or NULL on allocation failure. */
 #define	bit_alloc(nbits) \
 	(bitstr_t *)malloc(1, \
 	    (unsigned int)bitstr_size(nbits) * sizeof(bitstr_t))
 
-                                /* allocate a bitstring on the stack */
+/* Declare a stack/struct bitstring array of name holding nbits bits.
+ * Arguments: name - identifier; nbits - positive constant bit count.
+ * Invariants: expands to (name)[bitstr_size(nbits)]. */
 #define	bit_decl(name, nbits) \
 	(name)[bitstr_size(nbits)]
 
-                                /* is bit N of bitstring name set? */
+/* Test whether bit N of bitstring name is set.
+ * Arguments: name - non-NULL bitstring; bit - 0-based bit index in [0, nbits - 1].
+ * Preconditions: name != NULL and 0 <= bit < nbits.
+ * Return value: non-zero if bit is set, 0 if bit is clear. */
 #define	bit_test(name, bit) \
 	((name)[_bit_byte(bit)] & _bit_mask(bit))
 
-                                /* set bit N of bitstring name */
+/* Set bit N of bitstring name to 1.
+ * Arguments: name - non-NULL bitstring; bit - 0-based bit index in [0, nbits - 1].
+ * Preconditions: name != NULL and 0 <= bit < nbits.
+ * Postconditions: bit_test(name, bit) is non-zero; all other bits are unchanged. */
 #define	bit_set(name, bit) \
 	(name)[_bit_byte(bit)] |= _bit_mask(bit)
 
-                                /* clear bit N of bitstring name */
+/* Clear bit N of bitstring name to 0.
+ * Arguments: name - non-NULL bitstring; bit - 0-based bit index in [0, nbits - 1].
+ * Preconditions: name != NULL and 0 <= bit < nbits.
+ * Postconditions: bit_test(name, bit) is 0; all other bits are unchanged. */
 #define	bit_clear(name, bit) \
 	(name)[_bit_byte(bit)] &= ~_bit_mask(bit)
 
-                                /* clear bits start ... stop in bitstring */
+/* Clear all bits in the inclusive range [start, stop] of bitstring name.
+ * Arguments: name - non-NULL bitstring; start, stop - 0-based bit indices.
+ * Preconditions: name != NULL and 0 <= start <= stop < nbits.
+ * Postconditions: every bit in [start, stop] is 0; bits outside [start, stop] are unchanged. */
 #define	bit_nclear(name, start, stop) { \
 	register bitstr_t *_name = name; \
 	register int _start = start, _stop = stop; \
@@ -76,7 +97,10 @@ typedef unsigned char bitstr_t;
 	} \
 }
 
-                                /* set bits start ... stop in bitstring */
+/* Set all bits in the inclusive range [start, stop] of bitstring name.
+ * Arguments: name - non-NULL bitstring; start, stop - 0-based bit indices.
+ * Preconditions: name != NULL and 0 <= start <= stop < nbits.
+ * Postconditions: every bit in [start, stop] is 1; bits outside [start, stop] are unchanged. */
 #define	bit_nset(name, start, stop) { \
 	register bitstr_t *_name = name; \
 	register int _start = start, _stop = stop; \
@@ -93,7 +117,11 @@ typedef unsigned char bitstr_t;
 	} \
 }
 
-                                /* find first bit clear in name */
+/* Find the index of the first clear (0) bit in [0, nbits - 1] of name.
+ * Arguments: name - non-NULL bitstring; nbits - bit length; value - non-NULL int output pointer.
+ * Preconditions: name != NULL, value != NULL, nbits >= 0.
+ * Postconditions / Invariants: never reads past byte _bit_byte(nbits - 1);
+ *   sets *value to the lowest index i in [0, nbits - 1] with bit i == 0, or -1 if none. */
 #define	bit_ffc(name, nbits, value) { \
 	register bitstr_t *_name = name; \
 	register int _byte, _nbits = nbits; \
@@ -108,7 +136,11 @@ typedef unsigned char bitstr_t;
 	*(value) = _value; \
 }
 
-                                /* find first bit set in name */
+/* Find the index of the first set (1) bit in [0, nbits - 1] of name.
+ * Arguments: name - non-NULL bitstring; nbits - bit length; value - non-NULL int output pointer.
+ * Preconditions: name != NULL, value != NULL, nbits >= 0.
+ * Postconditions / Invariants: never reads past byte _bit_byte(nbits - 1);
+ *   sets *value to the lowest index i in [0, nbits - 1] with bit i == 1, or -1 if none. */
 #define	bit_ffs(name, nbits, value) { \
 	register bitstr_t *_name = name; \
 	register int _byte, _nbits = nbits; \

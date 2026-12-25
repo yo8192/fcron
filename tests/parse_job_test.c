@@ -12,8 +12,10 @@
 { \
     cf_t cf; \
     char *input = strdup2(LINE); \
+    memset(&cf, 0, sizeof(cf)); \
     PARSER(input, &cf); \
     assert_string_equal(cf.cf_line_base->cl_shell, EXPECTED_COMMAND); \
+    free_line(cf.cf_line_base); \
     Free_safe(input); \
 }
 

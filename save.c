@@ -24,16 +24,10 @@
 
 #include "global.h"
 #include "save.h"
+#include "save_priv.h"
 
 extern char debug_opt;
 
-int write_buf_to_disk(int fd, char *write_buf, int *buf_used);
-int save_type(int fd, short int type, char *write_buf, int *buf_used);
-int save_str(int fd, short int type, char *str, char *write_buf, int *buf_used);
-int save_strn(int fd, short int type, char *str, short int size,
-              char *write_buf, int *buf_used);
-int save_lint(int fd, short int type, long int value, char *write_buf,
-              int *buf_used);
 int save_one_file(cf_t * file, char *filename, uid_t own_uid, gid_t own_gid,
                   time_t save_date);
 
@@ -60,7 +54,18 @@ save_type(int fd, short int type, char *write_buf, int *buf_used)
 
 int
 save_str(int fd, short int type, char *str, char *write_buf, int *buf_used)
-/* save a string of type "type" in a binary fcrontab file */
+    /* Serialize a NUL-terminated string field (type, length, bytes) into write_buf/fd.
+     * Arguments:
+     *   fd        - open writable file descriptor for flushing write_buf.
+     *   type      - binary fcrontab field tag (S_*_T).
+     *   str       - NUL-terminated string to save, or NULL (saved as length 0).
+     *   write_buf - non-NULL staging buffer of WRITE_BUF_LEN bytes.
+     *   buf_used  - non-NULL pointer to current byte count in write_buf (0..WRITE_BUF_LEN).
+     * Preconditions: write_buf != NULL, buf_used != NULL, 0 <= *buf_used <= WRITE_BUF_LEN.
+     * Postconditions / Invariants:
+     *   Maintains 0 <= *buf_used <= WRITE_BUF_LEN without overflowing write_buf;
+     *   rejects strings whose length exceeds SHRT_MAX.
+     * Return value: OK on success, ERR on length overflow or write failure. */
 {
     short int size = (str != NULL) ? strlen(str) : 0;
     int write_len = sizeof(type) + sizeof(size) + size;
@@ -82,7 +87,20 @@ save_str(int fd, short int type, char *str, char *write_buf, int *buf_used)
 int
 save_strn(int fd, short int type, char *str, short int size, char *write_buf,
           int *buf_used)
-/* save a "size"-length string of type "type" in a binary fcrontab file */
+    /* Serialize a fixed-length byte sequence (type, size, bytes) into write_buf/fd.
+     * Arguments:
+     *   fd        - open writable file descriptor for flushing write_buf.
+     *   type      - binary fcrontab field tag (S_*_T).
+     *   str       - pointer to at least size bytes (may be NULL only when size == 0).
+     *   size      - number of bytes to write (must be >= 0).
+     *   write_buf - non-NULL staging buffer of WRITE_BUF_LEN bytes.
+     *   buf_used  - non-NULL pointer to current byte count in write_buf (0..WRITE_BUF_LEN).
+     * Preconditions: write_buf != NULL, buf_used != NULL, 0 <= *buf_used <= WRITE_BUF_LEN.
+     * Postconditions / Invariants:
+     *   Rejects size < 0 or (size > 0 && str == NULL); maintains
+     *   0 <= *buf_used <= WRITE_BUF_LEN even when size exceeds WRITE_BUF_LEN
+     *   (flushing large payloads directly to fd without overflowing write_buf).
+     * Return value: OK on success, ERR on invalid arguments or write failure. */
 {
     int write_len = sizeof(type) + sizeof(size) + size;
 
@@ -125,7 +143,16 @@ save_lint(int fd, short int type, long int value, char *write_buf,
 
 int
 write_buf_to_disk(int fd, char *write_buf, int *buf_used)
-/* write the buffer to disk */
+    /* Flush *buf_used bytes from write_buf to file descriptor fd, retrying short writes.
+     * Arguments:
+     *   fd        - open writable file descriptor.
+     *   write_buf - non-NULL buffer containing at least *buf_used bytes.
+     *   buf_used  - non-NULL pointer to number of bytes to write (>= 0).
+     * Preconditions: write_buf != NULL, buf_used != NULL, *buf_used >= 0.
+     * Postconditions / Invariants:
+     *   On OK: all requested bytes have been written to fd and *buf_used is reset to 0.
+     *   On ERR: *buf_used is left non-zero (unflushed).
+     * Return value: OK if all bytes were written, ERR on write() error or retry limit. */
 {
     ssize_t to_write = *buf_used;
     ssize_t written = 0;

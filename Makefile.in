@@ -76,16 +76,29 @@ CFLAGS        += $(OPTIM) $(OPTION) $(DEFS) $(CPPFLAGS) $(LDFLAGS)
 ifeq ($(FCRONDYN), 1)
 	LIBOBJS   := $(LIBOBJS)
 endif
-OBJSD_MAIN    := fcron.o
-OBJSD_NO_MAIN := cl.o subs.o mem.o save.o temp_file.o log.o database.o job.o conf.o u_list.o exe_list.o lavg_list.o env_list.o fcronconf.o mail.o filesubs.o select.o fcrondyn_svr.o suspend.o $(LIBOBJS)
-OBJSD         := $(OBJSD_MAIN) $(OBJSD_NO_MAIN)
-OBJSTAB       := fcrontab.o cl.o subs.o mem.o save.o temp_file.o  log.o fileconf.o allow.o read_string.o u_list.o env_list.o fcronconf.o mail.o filesubs.o
-OBJSDYN       := fcrondyn.o subs.o mem.o log.o allow.o read_string.o fcronconf.o mail.o filesubs.o
-OBJCONV       := convert-fcrontab.o cl.o subs.o mem.o save.o log.o u_list.o env_list.o fcronconf.o mail.o filesubs.o
-OBJSIG        := fcronsighup.o subs.o mem.o log.o allow.o fcronconf.o mail.o filesubs.o
-HEADERSALL    := config.h $(SRCDIR)/global.h $(SRCDIR)/cl.h $(SRCDIR)/log.h $(SRCDIR)/subs.h $(SRCDIR)/mem.h $(SRCDIR)/save.h $(SRCDIR)/option.h $(SRCDIR)/dyncom.h $(SRCDIR)/mail.h
-TESTS_DIR     := tests
-TESTS         := $(addprefix ${TESTS_DIR}/,fcrondyn_svr_test exe_list_test mail_test parse_job_test)
+OBJSD_MAIN      := fcron.o
+OBJSD_NO_MAIN   := cl.o subs.o mem.o save.o temp_file.o log.o database.o job.o conf.o u_list.o exe_list.o lavg_list.o env_list.o fcronconf.o mail.o filesubs.o select.o fcrondyn_svr.o suspend.o $(LIBOBJS)
+OBJSD           := $(OBJSD_MAIN) $(OBJSD_NO_MAIN)
+OBJSTAB_MAIN    := fcrontab.o
+OBJSTAB_NO_MAIN := cl.o subs.o mem.o save.o temp_file.o log.o fileconf.o allow.o read_string.o u_list.o env_list.o fcronconf.o mail.o filesubs.o
+OBJSTAB         := $(OBJSTAB_MAIN) $(OBJSTAB_NO_MAIN)
+OBJSDYN_MAIN    := fcrondyn.o
+OBJSDYN_NO_MAIN := subs.o mem.o log.o allow.o read_string.o fcronconf.o mail.o filesubs.o
+OBJSDYN         := $(OBJSDYN_MAIN) $(OBJSDYN_NO_MAIN)
+OBJCONV         := convert-fcrontab.o cl.o subs.o mem.o save.o log.o u_list.o env_list.o fcronconf.o mail.o filesubs.o
+OBJSIG_MAIN     := fcronsighup.o
+OBJSIG_NO_MAIN  := subs.o mem.o log.o allow.o fcronconf.o mail.o filesubs.o
+OBJSIG          := $(OBJSIG_MAIN) $(OBJSIG_NO_MAIN)
+HEADERSALL      := config.h $(SRCDIR)/global.h $(SRCDIR)/cl.h $(SRCDIR)/log.h $(SRCDIR)/subs.h $(SRCDIR)/mem.h $(SRCDIR)/save.h $(SRCDIR)/option.h $(SRCDIR)/dyncom.h $(SRCDIR)/mail.h
+TESTS_DIR       := tests
+SAN_CFLAGS      ?= -fsanitize=address,undefined -fno-omit-frame-pointer
+OBJSD_NO_MAIN_SAN   := $(addprefix $(TESTS_DIR)/,$(OBJSD_NO_MAIN:.o=.san.o))
+OBJSTAB_NO_MAIN_SAN := $(addprefix $(TESTS_DIR)/,$(OBJSTAB_NO_MAIN:.o=.san.o))
+OBJSDYN_NO_MAIN_SAN := $(addprefix $(TESTS_DIR)/,$(OBJSDYN_NO_MAIN:.o=.san.o))
+OBJSIG_NO_MAIN_SAN  := $(addprefix $(TESTS_DIR)/,$(OBJSIG_NO_MAIN:.o=.san.o))
+OBJSD_TESTS     := $(addprefix ${TESTS_DIR}/,exe_list_test mail_test log_test subs_test bitstring_test conf_test save_test env_list_test select_test)
+OBJSTAB_TESTS   := $(addprefix ${TESTS_DIR}/,parse_job_test fileconf_test)
+TESTS           := $(TESTS_DIR)/fcrondyn_svr_test $(OBJSD_TESTS) $(OBJSTAB_TESTS) $(TESTS_DIR)/fcrondyn_test $(TESTS_DIR)/fcronsighup_test
 
 # this is a regular expression :
 # do not ci automaticaly generated files and doc (done by doc's Makefile)
@@ -123,41 +136,51 @@ fcronsighup: $(OBJSIG)
 convert-fcrontab: $(OBJCONV)
 	$(CC) $(CFLAGS) -o $@ $(OBJCONV) $(LIBS)
 
-%.o: $(SRCDIR)/%.c $(HEADERSALL) $(SRCDIR)/%.h
-	$(CC) $(CFLAGS) -DPIDFILE="\"${PIDFILE}\"" -DREBOOT_LOCK="\"${REBOOT_LOCK}\"" \
+FCRON_DEFS := -DPIDFILE="\"${PIDFILE}\"" -DREBOOT_LOCK="\"${REBOOT_LOCK}\"" \
 	-DSUSPEND_FILE="\"${SUSPEND_FILE}\"" -DFIFOFILE="\"${FIFOFILE}\"" -DETC="\"${ETC}\"" \
 	-DFCRON_SHELL="\"${FCRON_SHELL}\"" -DFCRON_CONF="\"${FCRON_CONF}\"" \
 	-DFCRONTABS="\"${FCRONTABS}\"" \
 	-DFCRON_ALLOW="\"${FCRON_ALLOW}\"" -DFCRON_DENY="\"${FCRON_DENY}\"" \
-	-DFCRON_SHELL="\"${FCRON_SHELL}\"" -DSENDMAIL="\"${SENDMAIL}\"" \
-	-DFCRON_EDITOR="\"${FCRON_EDITOR}\"" \-DMAILDISPLAYNAME="\"${MAILDISPLAYNAME}\"" -DBINDIREX="\"${DESTBIN}\"" \
-	-c $<
+	-DSENDMAIL="\"${SENDMAIL}\"" \
+	-DFCRON_EDITOR="\"${FCRON_EDITOR}\"" -DMAILDISPLAYNAME="\"${MAILDISPLAYNAME}\"" -DBINDIREX="\"${DESTBIN}\""
+
+%.o: $(SRCDIR)/%.c $(HEADERSALL) $(SRCDIR)/%.h
+	$(CC) $(CFLAGS) $(FCRON_DEFS) -c $<
+
+# Sanitized objects for unit tests (keeps production binaries free of sanitizers):
+$(TESTS_DIR)/%.san.o: $(SRCDIR)/%.c $(HEADERSALL) $(SRCDIR)/%.h
+	@mkdir -p $(TESTS_DIR)/
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) $(FCRON_DEFS) -o $@ -c $<
 
 # All for main() to be replaced by cmocka:
-$(TESTS_DIR)/%.test.o: %.o
+$(TESTS_DIR)/%.test.san.o: $(TESTS_DIR)/%.san.o
 	@mkdir -p $(TESTS_DIR)/
 	objcopy --globalize-symbol=main --weaken-symbol=main $< $@
 
-$(TESTS_DIR)/%.o: $(SRCDIR)/$(TESTS_DIR)/%.c
-	$(CC) $(CFLAGS) -o $@ -c $< -Wno-implicit-function-declaration -Wno-unused-variable
+$(TESTS_DIR)/%_test.san.o: $(SRCDIR)/$(TESTS_DIR)/%_test.c
+	@mkdir -p $(TESTS_DIR)/
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ -c $< -Wno-implicit-function-declaration -Wno-unused-variable
 
-$(TESTS_DIR)/fcrondyn_svr_test: $(OBJSD_NO_MAIN) $(TESTS_DIR)/fcron.test.o $(TESTS_DIR)/fcrondyn_svr_test.o
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration -Wl,--wrap=send
-	$@
+$(TESTS_DIR)/fcrondyn_svr_test: $(OBJSD_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSD_MAIN:.o=.test.san.o) $(TESTS_DIR)/fcrondyn_svr_test.san.o
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration -Wl,--wrap=send
 
-$(TESTS_DIR)/exe_list_test: $(OBJSD_NO_MAIN) $(TESTS_DIR)/fcron.test.o $(TESTS_DIR)/exe_list_test.o
-	$(CC) $(CFLAGS) -o $@  $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
-	$@
+$(OBJSD_TESTS): $(TESTS_DIR)/%: $(OBJSD_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSD_MAIN:.o=.test.san.o) $(TESTS_DIR)/%.san.o
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
 
-$(TESTS_DIR)/mail_test: $(OBJSD_NO_MAIN) $(TESTS_DIR)/fcron.test.o $(TESTS_DIR)/mail_test.o
-	$(CC) $(CFLAGS) -o $@  $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
-	$@
+$(OBJSTAB_TESTS): $(TESTS_DIR)/%: $(OBJSTAB_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSTAB_MAIN:.o=.test.san.o) $(TESTS_DIR)/%.san.o
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
 
-$(TESTS_DIR)/parse_job_test: $(filter-out fcrontab.o,$(OBJSTAB)) $(TESTS_DIR)/fcrontab.test.o $(TESTS_DIR)/parse_job_test.o
-	$(CC) $(CFLAGS) -o $@  $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
-	$@
+$(TESTS_DIR)/fcrondyn_test: $(OBJSDYN_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSDYN_MAIN:.o=.test.san.o) $(TESTS_DIR)/fcrondyn_test.san.o
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
+
+$(TESTS_DIR)/fcronsighup_test: $(OBJSIG_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSIG_MAIN:.o=.test.san.o) $(TESTS_DIR)/fcronsighup_test.san.o
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
 
 tests: $(TESTS)
+	@for t in $(TESTS); do \
+		echo "Running $$t..."; \
+		./$$t || exit 1; \
+	done
 
 initscripts:
 	@(if test ! -d script; then mkdir script ; fi ; \

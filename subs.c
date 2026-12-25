@@ -313,9 +313,15 @@ rename_as_user(const char *oldpath, const char *newpath, uid_t renameuid,
 
 int
 remove_blanks(char *str)
-    /* Remove blanks at the the end of str by NULL-terminating the string before them. */
-    /* The pointer str must not be NULL. */
-    /* Return the length of the shortened string. */
+    /* Remove trailing whitespace characters from str in place by NUL-terminating
+     * immediately after the last non-whitespace character.
+     * Arguments:
+     *   str - non-NULL writable NUL-terminated string.
+     * Preconditions: str != NULL.
+     * Postconditions / Invariants:
+     *   Never reads or writes memory before str; on return, str is NUL-terminated,
+     *   ends with no trailing isspace() character, and 0 <= return_value <= original_len.
+     * Return value: new length of str (excluding the terminating NUL). */
 {
     char *c = str;
 

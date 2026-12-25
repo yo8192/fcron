@@ -23,6 +23,7 @@
 
 
 #include "fcronsighup.h"
+#include "fcronsighup_priv.h"
 #include "global.h"
 #include "allow.h"
 #include "fcronconf.h"
@@ -30,7 +31,6 @@
 
 void usage(void);
 void sig_daemon(void);
-pid_t read_pid(void);
 
 uid_t uid = 0;
 uid_t fcrontab_uid = 0;
@@ -64,8 +64,14 @@ usage(void)
 
 pid_t
 read_pid(void)
-    /* return fcron daemon's pid if running.
-     * otherwise return 0 */
+    /* Read the running fcron daemon's PID from the global pidfile path.
+     * Arguments: none (uses global pidfile).
+     * Preconditions: pidfile != NULL.
+     * Postconditions / Invariants:
+     *   Closes the opened file before returning; rejects non-daemon PIDs (<= 1,
+     *   such as -1, 0, or init PID 1) so callers never signal arbitrary processes.
+     * Return value: daemon PID (> 1) on success, or 0 if pidfile cannot be opened,
+     *   cannot be parsed, or contains an invalid PID. */
 {
     FILE *fp = NULL;
     pid_t pid = 0;

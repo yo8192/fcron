@@ -30,7 +30,13 @@
 
 void
 select_init(struct select_instance *si)
-    /* Initialize the structure (zero it) */
+    /* Initialize a select_instance structure to an empty read set.
+     * Arguments:
+     *   si - non-NULL pointer to the select_instance to initialize.
+     * Preconditions: si != NULL.
+     * Postconditions / Invariants:
+     *   readfds and __readfds_master are cleared, retcode == 0, and __fd_max == -1.
+     * Return value: none. */
 {
     FD_ZERO(&si->readfds);
     FD_ZERO(&si->__readfds_master);
@@ -40,7 +46,16 @@ select_init(struct select_instance *si)
 
 void
 select_add_read(select_instance *si, int fd)
-    /* Add a fd to the read set */
+    /* Add file descriptor fd to the master read set of si.
+     * Arguments:
+     *   si - non-NULL initialized select_instance.
+     *   fd - file descriptor to monitor (valid range: 0 <= fd < FD_SETSIZE).
+     * Preconditions: si != NULL.
+     * Postconditions / Invariants:
+     *   Out-of-range fds (< 0 or >= FD_SETSIZE) are ignored without modifying si;
+     *   for valid fds, FD_ISSET(fd, &si->__readfds_master) is true and
+     *   si->__fd_max equals the highest fd currently set in __readfds_master.
+     * Return value: none. */
 {
     FD_SET(fd, &si->__readfds_master);
     if (fd > si->__fd_max) {
@@ -52,7 +67,16 @@ select_add_read(select_instance *si, int fd)
 
 void
 select_rm_read(select_instance *si, int fd)
-    /* remove a fd to the read set */
+    /* Remove file descriptor fd from the master read set of si.
+     * Arguments:
+     *   si - non-NULL initialized select_instance.
+     *   fd - file descriptor to remove (valid range: 0 <= fd < FD_SETSIZE).
+     * Preconditions: si != NULL.
+     * Postconditions / Invariants:
+     *   Out-of-range fds (< 0 or >= FD_SETSIZE) are ignored without modifying si;
+     *   for valid fds, FD_ISSET(fd, &si->__readfds_master) is false and
+     *   si->__fd_max is recomputed to the highest remaining fd (or -1 if empty).
+     * Return value: none. */
 {
     FD_CLR(fd, &si->__readfds_master);
     if (fd >= si->__fd_max) {

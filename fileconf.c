@@ -25,14 +25,12 @@
 #include "fcrontab.h"
 
 #include "fileconf.h"
+#include "fileconf_priv.h"
 
-char *get_string(char *ptr);
 char *get_command(char *ptr);
 int get_line(char *str, size_t size, FILE * file);
 void init_default_line(cl_t * cl, cf_t * cf);
 char *get_time(char *ptr, time_t * time, int zero_allowed);
-char *get_num(char *ptr, int *num, int max, short int decimal,
-              const char **names);
 char *get_nice(char *ptr, int *nice);
 char *get_bool(char *ptr, int *i);
 char *read_field(char *ptr, bitstr_t * ary, int max, const char **names);
@@ -68,9 +66,17 @@ const char *mons_ary[] = {
 
 char *
 get_string(char *ptr)
-    /* Read string pointed by ptr, remove blanks and starting/ending quotes. */
-    /* ptr must not be NULL, and a string starting by quote must end with it too. */
-    /* Return a pointer to a new string, or NULL on mismatched quotes. */
+    /* Parse a quoted or unquoted string, stripping trailing blanks and matching
+     * enclosing single/double quotes.
+     * Arguments:
+     *   ptr - non-NULL writable NUL-terminated string (modified in place).
+     * Preconditions: ptr != NULL.
+     * Postconditions / Invariants:
+     *   Never reads or writes before ptr; if ptr starts with '"' or '\'', it must
+     *   end with the same quote after trailing blanks are removed, otherwise
+     *   need_correction is set to 1 and NULL is returned.
+     * Return value: newly allocated NUL-terminated string (caller must free),
+     *   or NULL on mismatched quotes. */
 {
     char quote = 0;
     int length = 0;
@@ -1312,8 +1318,16 @@ check_username(char *ptr, cf_t *cf, cl_t *cl)
 
 char *
 read_word(char *ptr, char *buf, size_t buf_size)
-/* copy a word to buf with a max_size of buf_size and return a pointer
- * to the next char after the word */
+    /* Copy a contiguous alphanumeric word from ptr into buf, bounded by buf_size.
+     * Arguments:
+     *   ptr      - non-NULL NUL-terminated input string.
+     *   buf      - non-NULL destination buffer of size buf_size bytes.
+     *   buf_size - total capacity of buf in bytes (including NUL terminator).
+     * Preconditions: ptr != NULL, buf != NULL.
+     * Postconditions / Invariants:
+     *   buf is zero-initialized and always NUL-terminated (when buf_size > 0);
+     *   at most buf_size - 1 characters are copied and buf is never overflowed.
+     * Return value: pointer to the first unconsumed character in ptr. */
 {
     int i = 0;
 
@@ -1577,7 +1591,19 @@ read_freq(char *ptr, cf_t *cf)
 
 void
 read_arys(char *ptr, cf_t *cf)
-    /* read a run freq number plus a normal fcron line */
+    /* Parse a standard or '&'-prefixed time-and-date fcrontab line and prepend
+     * the resulting cl_t to cf->cf_line_base.
+     * Arguments:
+     *   ptr - non-NULL writable NUL-terminated line starting at '&' or minutes field.
+     *   cf  - non-NULL cf_t receiving the parsed job line on success.
+     * Preconditions: ptr != NULL, cf != NULL.
+     * Postconditions / Invariants:
+     *   On success: a new cl_t with is_td(cl_option) set, cl_remain == cl_runfreq,
+     *     validated schedule bitstrings (days 1..31, months 1..12 mapped to 0..11),
+     *     and non-empty cl_shell is prepended to cf->cf_line_base.
+     *   On syntax or range error: sets need_correction = 1, frees any temporary
+     *     cl_t, and leaves cf->cf_line_base unchanged.
+     * Return value: none. */
 {
     cl_t *cl = NULL;
     int i = 0;
@@ -1814,8 +1840,22 @@ read_period(char *ptr, cf_t *cf)
 
 char *
 get_num(char *ptr, int *num, int max, short int decimal, const char **names)
-    /* read a string's number and return it under int format.
-     *  Also check if that number is less than max */
+    /* Parse a non-negative integer, fixed-point decimal, or symbolic name from ptr
+     * and verify the parsed value does not exceed max.
+     * Arguments:
+     *   ptr     - non-NULL writable NUL-terminated input (alpha tokens lowercased in place).
+     *   num     - non-NULL output pointer receiving the parsed integer value.
+     *   max     - inclusive upper bound for *num.
+     *   decimal - number of decimal digits to scale by (0 for plain integers, >0 for
+     *             fixed-point values scaled by 10^decimal with half-up rounding).
+     *   names   - optional NULL-terminated array of equal-length lowercase names
+     *             (e.g. mons_ary or dows_ary), or NULL if symbolic names are disallowed.
+     * Preconditions: ptr != NULL, num != NULL, max >= 0, decimal >= 0.
+     * Postconditions / Invariants:
+     *   Never reads past the NUL terminator or overflows int; on success, 0 <= *num <= max
+     *   (month names with max == 12 map to 1..12; other names map to 0-based index);
+     *   on failure, sets need_correction = 1 and returns NULL.
+     * Return value: pointer to the first character after the parsed token, or NULL on error. */
 {
     int i = 0;
     *num = 0;

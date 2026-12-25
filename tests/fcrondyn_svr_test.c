@@ -4,6 +4,7 @@
 #include <cmocka.h>
 
 #include "../fcron.h"
+#include "../fcrondyn_svr.h"
 #include "../fcrondyn_svr_priv.h"
 
 ssize_t
@@ -65,11 +66,31 @@ test_print_line(void **state)
     print_line(1, &cl, fields, 123, 456, 1717234200);
 }
 
+static void
+test_exe_cmd_unknown_command(void **state)
+{
+    long int cmd_buf[SOCKET_MSG_LEN];
+    struct fcrondyn_cl client;
+
+    memset(&client, 0, sizeof(client));
+    memset(cmd_buf, 0, sizeof(cmd_buf));
+    cmd_buf[0] = 99999;
+    client.fcl_sock_fd = 1;
+    client.fcl_user = "root";
+    client.fcl_cmd = cmd_buf;
+    client.fcl_cmd_len = sizeof(cmd_buf);
+
+    expect_string(__wrap_send, buf, "Unknown command.\n");
+    expect_string(__wrap_send, buf, END_STR);
+    exe_cmd(&client);
+}
+
 int
 main(void)
 {
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_print_line),
+        cmocka_unit_test(test_exe_cmd_unknown_command),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);
 }

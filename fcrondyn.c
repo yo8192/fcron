@@ -30,6 +30,7 @@
  */
 
 #include "fcrondyn.h"
+#include "fcrondyn_priv.h"
 #include "allow.h"
 #include "read_string.h"
 #include "mem.h"
@@ -54,14 +55,7 @@ void usage(void);
 void xexit(int exit_val);
 void sigpipe_handler(int x);
 int interactive_mode(int fd);
-/* returned by parse_cmd() and/or talk_fcron() */
-#define QUIT_CMD 1
-#define HELP_CMD 2
-#define ZEROLEN_CMD 3
-#define CMD_NOT_FOUND 4
-#define INVALID_ARG 5
 int talk_fcron(char *cmd_str, int fd);
-int parse_cmd(char *cmd_str, long int **cmd, int *cmd_len);
 int connect_fcron(void);
 int authenticate_user_password(int fd);
 
@@ -181,7 +175,22 @@ xexit(int exit_val)
 
 int
 parse_cmd(char *cmd_str, long int **cmd, int *cmd_len)
-    /* read a command string, check if it is valid and translate it */
+    /* Parse and validate a fcrondyn command string and encode it into a binary
+     * command array for transmission to the fcron daemon.
+     * Arguments:
+     *   cmd_str - non-NULL writable NUL-terminated command string (modified in place
+     *             to strip trailing blanks and lowercase signal names).
+     *   cmd     - non-NULL output pointer receiving a newly allocated long int array
+     *             on OK (caller must free with Free_safe()); untouched on non-OK.
+     *   cmd_len - non-NULL output pointer receiving the number of long int elements
+     *             written to *cmd.
+     * Preconditions: cmd_str != NULL, cmd != NULL, cmd_len != NULL.
+     * Postconditions / Invariants:
+     *   On OK: *cmd is heap-allocated with *cmd_len elements (*cmd_len <= SOCKET_MSG_LEN),
+     *     starting with the command code followed by validated arguments.
+     *   On non-OK: *cmd is not allocated.
+     * Return value: OK on valid daemon command; QUIT_CMD, HELP_CMD, ZEROLEN_CMD,
+     *   CMD_NOT_FOUND, or INVALID_ARG otherwise. */
 {
     long int buf[SOCKET_MSG_LEN];
     int word_size = 0;

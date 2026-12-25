@@ -33,6 +33,11 @@
 
 env_list_t *
 env_list_init(void)
+    /* Allocate and initialize an empty environment variable list.
+     * Arguments: none.
+     * Postconditions / Invariants: returned list has num_entries == 0 and is
+     *   owned by the caller (must be freed with env_list_destroy()).
+     * Return value: pointer to the new env_list_t (exits via alloc_safe on OOM). */
 {
     return (env_list_t *) u_list_init(sizeof(env_t),
                                       ENVVAR_INITIAL_SIZE, ENVVAR_GROW_SIZE);
@@ -58,6 +63,17 @@ env_list_copy(env_list_t *list)
 
 env_t *
 env_list_setenv(env_list_t *list, char *name, char *value, int overwrite)
+    /* Insert or update an environment variable "name=value" in list.
+     * Arguments:
+     *   list      - non-NULL initialized env_list_t.
+     *   name      - non-NULL, non-empty variable name (without '=').
+     *   value     - non-NULL value string (may be empty "").
+     *   overwrite - if 1, replace an existing entry's value; if 0, keep existing.
+     * Preconditions: list != NULL, value != NULL.
+     * Postconditions / Invariants: every stored entry in list has format "NAME=VALUE";
+     *   list contains at most one entry per unique variable name.
+     * Return value: pointer to the inserted or existing env_t entry, or NULL if
+     *   name is NULL or empty. */
 {
     env_t e = { NULL };
     env_t *c = NULL;
@@ -90,6 +106,17 @@ env_list_setenv(env_list_t *list, char *name, char *value, int overwrite)
 
 env_t *
 env_list_putenv(env_list_t *list, char *envvar, int overwrite)
+    /* Insert or update a "NAME=VALUE" entry in list.
+     * Arguments:
+     *   list      - non-NULL initialized env_list_t.
+     *   envvar    - NUL-terminated "NAME=VALUE" string (non-empty name before '=').
+     *   overwrite - if 1, replace an existing entry; if 0, preserve existing.
+     * Preconditions: list != NULL.
+     * Postconditions / Invariants: malformed strings (NULL, empty, starting with '=',
+     *   or missing '=') are rejected without modifying list; every stored entry
+     *   in list contains '=' and has a unique name.
+     * Return value: pointer to the inserted or existing env_t entry, or NULL if
+     *   envvar is invalid. */
 {
     env_t e = { NULL };
     env_t *c = NULL;
@@ -121,6 +148,16 @@ env_list_putenv(env_list_t *list, char *envvar, int overwrite)
 
 char *
 env_list_getenv(env_list_t *list, char *name)
+    /* Look up the value of variable name in list.
+     * Arguments:
+     *   list - non-NULL initialized env_list_t.
+     *   name - variable name to search for.
+     * Preconditions: list != NULL.
+     * Postconditions / Invariants: list is not modified; returned pointer points
+     *   into the internal entry buffer after '=' and remains valid until the entry
+     *   is overwritten or list is destroyed.
+     * Return value: pointer to the NUL-terminated value string, or NULL if not found
+     *   or if name is NULL/empty. */
 {
     env_t *c = NULL;
 
@@ -160,7 +197,12 @@ env_list_end_iteration(env_list_t *list)
 
 env_list_t *
 env_list_destroy(env_list_t *list)
-    /* free() the memory allocated for list and returns NULL */
+    /* Free all environment strings in list and destroy the list structure itself.
+     * Arguments:
+     *   list - initialized env_list_t (or NULL).
+     * Postconditions / Invariants: any active iteration is ended; all entry strings
+     *   and the list container are freed.
+     * Return value: always NULL (convenient for assigning list = env_list_destroy(list)). */
 {
     env_t *c = NULL;
 
@@ -176,7 +218,15 @@ env_list_destroy(env_list_t *list)
 
 char **
 env_list_export_envp(env_list_t *list)
-/* export list data as a char **envp structure to use as an argument of execle() */
+    /* Export list as a NULL-terminated array of duplicated "NAME=VALUE" strings
+     * suitable for passing as envp to execle().
+     * Arguments:
+     *   list - non-NULL initialized env_list_t.
+     * Preconditions: list != NULL.
+     * Postconditions / Invariants: returned array has list->num_entries duplicated
+     *   strings followed by a terminating NULL pointer; caller must free it with
+     *   env_list_free_envp().
+     * Return value: newly allocated NULL-terminated char** array. */
 {
     env_t *c = NULL;
     int i = 0;
@@ -199,6 +249,13 @@ env_list_export_envp(env_list_t *list)
 
 void
 env_list_free_envp(char **envp)
+    /* Free a NULL-terminated environment array previously returned by
+     * env_list_export_envp().
+     * Arguments:
+     *   envp - NULL-terminated array of heap-allocated strings, or NULL.
+     * Postconditions / Invariants: every string entry up to the NULL sentinel
+     *   and the array pointer itself are freed; no-op if envp == NULL.
+     * Return value: none. */
 {
     char *p = NULL;
 

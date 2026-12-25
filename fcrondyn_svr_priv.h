@@ -39,4 +39,11 @@
 /* the number of char we need (8 bits (i.e. fields) per char) */
 #define FIELD_NUM_SIZE 1
 
+extern void exe_cmd(struct fcrondyn_cl *client);
+extern void auth_client_password(struct fcrondyn_cl *client);
+extern void print_line(int fd, struct cl_t *line, unsigned char *details,
+                       pid_t pid, int index, time_t until);
+extern int auth_fail;
+extern time_t auth_nofail_since;
+
 #endif                          /* __FCRONDYN_SVR_PRIV_H__ */

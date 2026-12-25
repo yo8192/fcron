@@ -27,11 +27,18 @@
 
 char *
 format_maildisplayname(char *displayname_conf)
-    /* Format the input string `conf_value` according to RFC5322 sec. 3.2.3.
-     * <https://datatracker.ietf.org/doc/html/rfc5322#section-3.2.3>.
-     * Returns: either the formatted displayname (possibly unchanged or empty)
-     * as a new dynamically allocated string (must be properly freed by the
-     * caller) or NULL on errors like buffer overflow. */
+    /* Format the input string displayname_conf according to RFC5322 sec. 3.2.3
+     * <https://datatracker.ietf.org/doc/html/rfc5322#section-3.2.3>, quoting and
+     * escaping double quotes when special mailbox characters are present.
+     * Arguments:
+     *   displayname_conf - non-NULL NUL-terminated display name string.
+     * Preconditions: displayname_conf != NULL.
+     * Postconditions / Invariants:
+     *   Never writes past the allocated buffer; on non-NULL return, the returned
+     *   string is NUL-terminated with strlen(result) <= MAIL_FROM_VALUE_LEN_MAX
+     *   and is owned by the caller (must be freed with Free_safe()).
+     * Return value: newly allocated formatted display name, or NULL if the
+     *   formatted length exceeds MAIL_FROM_VALUE_LEN_MAX. */
 {
     bool need_quotes = false;
     char c = '\0';
