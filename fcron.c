@@ -543,11 +543,11 @@ sigcont_handler(int x)
     sig_cont = true;
 }
 
+/* *INDENT-OFF* */
 void
 set_signal_handler(int signal, void (*handler)(int), bool first_install)
     /* (re)install a signal handler, with restartable syscalls retried. */
 {
-/* *INDENT-OFF* */
 #ifdef HAVE_SIGACTION
     /* The signal handler stays set after the handler is called when set
      * with sigaction(): we only need to install it once. */
@@ -580,8 +580,8 @@ set_signal_handler(int signal, void (*handler)(int), bool first_install)
 #else
 #error "No signal installation function found"
 #endif
-/* *INDENT-ON* */
 }
+/* *INDENT-ON* */
 
 void
 install_signal_handler(int signal, void (*handler)(int))

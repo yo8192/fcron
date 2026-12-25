@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+permissions:
+  contents: read
+
+jobs:
+  indent:
+    name: Check indentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf indent
+
+      - name: Configure
+        run: |
+          autoconf
+          ./configure --without-sendmail
+
+      - name: Run make indent and check for diff
+        run: |
+          make indent
+          if ! git diff --exit-code; then
+            echo "::error::Code formatting does not match 'make indent'. Please run 'make indent' locally and commit the changes."
+            exit 1
+          fi
+
+  linux-ubuntu:
+    name: Ubuntu (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf build-essential clang \
+            libcmocka-dev libpam0g-dev libselinux1-dev libaudit-dev libreadline-dev
+
+      - name: Configure
+        run: |
+          autoconf
+          CC=${{ matrix.cc }} ./configure --without-sendmail
+
+      - name: Build
+        run: make fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+
+      - name: Run unit tests
+        run: make tests
+
+  linux-distros:
+    name: Linux (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian stable
+            image: debian:stable
+            install: |
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y \
+                autoconf build-essential perl \
+                libcmocka-dev libpam0g-dev libselinux1-dev libaudit-dev libreadline-dev
+            # LSan requires SYS_PTRACE which is disabled in default containers
+            test_cmd: ASAN_OPTIONS=detect_leaks=0 make tests
+          - name: Fedora latest
+            image: fedora:latest
+            install: |
+              dnf install -y \
+                autoconf gcc make perl binutils \
+                libcmocka-devel pam-devel libselinux-devel audit-libs-devel \
+                readline-devel libxcrypt-devel libasan libubsan
+            test_cmd: ASAN_OPTIONS=detect_leaks=0 make tests
+          - name: Alpine latest (musl)
+            image: alpine:latest
+            install: |
+              apk add --no-cache \
+                autoconf automake build-base perl \
+                cmocka-dev linux-pam-dev readline-dev
+            # musl does not support ASan/UBSan in standard Alpine GCC
+            test_cmd: make tests SAN_CFLAGS=""
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: ${{ matrix.install }}
+
+      - name: Configure
+        run: |
+          autoconf
+          ./configure --without-sendmail --with-editor=/bin/sh
+
+      - name: Build
+        run: make fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+
+      - name: Run unit tests
+        run: ${{ matrix.test_cmd }}
+
+  freebsd:
+    name: FreeBSD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate configure script
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf
+          autoconf
+
+      - name: Build and test in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkg install -y gmake perl5 cmocka
+          run: |
+            export PATH="/usr/local/bin:/usr/local/sbin:$PATH"
+            mount -t fdescfs fdesc /dev/fd || true
+            ./configure --without-sendmail \
+              CPPFLAGS="-I/usr/local/include" \
+              LDFLAGS="-L/usr/local/lib"
+            gmake fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+            ASAN_OPTIONS=detect_leaks=0 gmake tests
+
+  netbsd:
+    name: NetBSD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate configure script
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf
+          autoconf
+
+      - name: Build and test in NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkgin -y update
+            pkgin -y install gmake perl cmocka
+          run: |
+            export PATH="/usr/pkg/bin:/usr/pkg/sbin:$PATH"
+            ./configure --without-sendmail \
+              CPPFLAGS="-I/usr/pkg/include" \
+              LDFLAGS="-L/usr/pkg/lib -Wl,-rpath,/usr/pkg/lib"
+            gmake fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+            gmake tests SAN_CFLAGS=""
+
+  openbsd:
+    name: OpenBSD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate configure script
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf
+          autoconf
+
+      - name: Build and test in OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkg_add gmake cmocka
+          run: |
+            ./configure --without-sendmail \
+              CPPFLAGS="-I/usr/local/include" \
+              LDFLAGS="-L/usr/local/lib"
+            gmake fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts
+            gmake tests SAN_CFLAGS=""
+
+  macos:
+    name: macOS (build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install autoconf make
+
+      - name: Configure
+        run: |
+          autoconf
+          ./configure --without-sendmail
+
+      - name: Build
+        # Unit tests use ELF objcopy and -Wl,--wrap which Apple's Mach-O linker does not support.
+        run: gmake fcron fcrontab fcrondyn convert-fcrontab files/fcron.conf initscripts

@@ -436,7 +436,7 @@ print_line(int fd, struct cl_t *line, unsigned char *details, pid_t pid,
             char *suffix = NULL;
             if (!is_serial_sev(line->cl_option)) {
                 /* Can only be added to the serial queue at most once */
-                 suffix = "O";
+                suffix = "O";
             }
 
             i += snprintf(opt + i, sizeof(opt) - i, "%.*sS%.*s", i, ",",
