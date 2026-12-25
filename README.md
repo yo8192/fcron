@@ -18,3 +18,4 @@ $ make updatedoc
 # Project status
 
 The project maintainer, @yo8192, has limited time to work on this project beyond maintenance. Contributions are very welcome, and changes and new features still get added via third party contributions. To ensure your work is as productive as possible and your PRs are accepted and merged smoothly, please get in touch by raising an issue to discuss what you'd like to do, get guidance and pointers etc, before spending a significant amount of time.
+
