@@ -91,7 +91,7 @@ OBJSIG_NO_MAIN  := subs.o mem.o log.o allow.o fcronconf.o mail.o filesubs.o
 OBJSIG          := $(OBJSIG_MAIN) $(OBJSIG_NO_MAIN)
 HEADERSALL      := config.h $(SRCDIR)/global.h $(SRCDIR)/cl.h $(SRCDIR)/log.h $(SRCDIR)/subs.h $(SRCDIR)/mem.h $(SRCDIR)/save.h $(SRCDIR)/option.h $(SRCDIR)/dyncom.h $(SRCDIR)/mail.h
 TESTS_DIR       := tests
-SAN_CFLAGS      ?= -fsanitize=address,undefined -fno-omit-frame-pointer
+SAN_CFLAGS      ?= -fsanitize=address,undefined -fno-omit-frame-pointer -pthread
 OBJSD_NO_MAIN_SAN   := $(addprefix $(TESTS_DIR)/,$(OBJSD_NO_MAIN:.o=.san.o))
 OBJSTAB_NO_MAIN_SAN := $(addprefix $(TESTS_DIR)/,$(OBJSTAB_NO_MAIN:.o=.san.o))
 OBJSDYN_NO_MAIN_SAN := $(addprefix $(TESTS_DIR)/,$(OBJSDYN_NO_MAIN:.o=.san.o))
@@ -152,10 +152,11 @@ $(TESTS_DIR)/%.san.o: $(SRCDIR)/%.c $(HEADERSALL) $(SRCDIR)/%.h
 	@mkdir -p $(TESTS_DIR)/
 	$(CC) $(CFLAGS) $(SAN_CFLAGS) $(FCRON_DEFS) -o $@ -c $<
 
-# All for main() to be replaced by cmocka:
-$(TESTS_DIR)/%.test.san.o: $(TESTS_DIR)/%.san.o
+# Rename main() so it can be replaced by cmocka's main() without objcopy
+# (OpenBSD's binutils 2.17 objcopy corrupts Clang RETGUARD .openbsd.randomdata relocations):
+$(TESTS_DIR)/%.test.san.o: $(SRCDIR)/%.c $(HEADERSALL) $(SRCDIR)/%.h
 	@mkdir -p $(TESTS_DIR)/
-	objcopy --globalize-symbol=main --weaken-symbol=main $< $@
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) $(FCRON_DEFS) -Dmain=fcron_real_main -o $@ -c $<
 
 $(TESTS_DIR)/%_test.san.o: $(SRCDIR)/$(TESTS_DIR)/%_test.c
 	@mkdir -p $(TESTS_DIR)/

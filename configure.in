@@ -80,7 +80,7 @@ dnl Checks for library functions.
 AC_PROG_GCC_TRADITIONAL
 AC_FUNC_MEMCMP
 AC_FUNC_STRFTIME
-AC_CHECK_LIB(xnet, shutdown)
+AC_SEARCH_LIBS([shutdown], [xnet])
 AC_CHECK_LIB(selinux, getcon, [selinuxavail=1], [selinuxavail=0])
 AC_CHECK_LIB(audit, audit_open, [auditavail=1], [auditavail=0])
 AX_LIB_READLINE
