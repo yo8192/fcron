@@ -92,6 +92,7 @@ OBJSIG          := $(OBJSIG_MAIN) $(OBJSIG_NO_MAIN)
 HEADERSALL      := config.h $(SRCDIR)/global.h $(SRCDIR)/cl.h $(SRCDIR)/log.h $(SRCDIR)/subs.h $(SRCDIR)/mem.h $(SRCDIR)/save.h $(SRCDIR)/option.h $(SRCDIR)/dyncom.h $(SRCDIR)/mail.h
 TESTS_DIR       := tests
 SAN_CFLAGS      ?= -fsanitize=address,undefined -fno-omit-frame-pointer -pthread
+WRAP_LDFLAGS    ?= -Wl,--wrap=
 OBJSD_NO_MAIN_SAN   := $(addprefix $(TESTS_DIR)/,$(OBJSD_NO_MAIN:.o=.san.o))
 OBJSTAB_NO_MAIN_SAN := $(addprefix $(TESTS_DIR)/,$(OBJSTAB_NO_MAIN:.o=.san.o))
 OBJSDYN_NO_MAIN_SAN := $(addprefix $(TESTS_DIR)/,$(OBJSDYN_NO_MAIN:.o=.san.o))
@@ -163,7 +164,7 @@ $(TESTS_DIR)/%_test.san.o: $(SRCDIR)/$(TESTS_DIR)/%_test.c
 	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ -c $< -Wno-implicit-function-declaration -Wno-unused-variable
 
 $(TESTS_DIR)/fcrondyn_svr_test: $(OBJSD_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSD_MAIN:.o=.test.san.o) $(TESTS_DIR)/fcrondyn_svr_test.san.o
-	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration -Wl,--wrap=send
+	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration $(WRAP_LDFLAGS)send
 
 $(OBJSD_TESTS): $(TESTS_DIR)/%: $(OBJSD_NO_MAIN_SAN) $(TESTS_DIR)/$(OBJSD_MAIN:.o=.test.san.o) $(TESTS_DIR)/%.san.o
 	$(CC) $(CFLAGS) $(SAN_CFLAGS) -o $@ $^ $(LIBS) -lcmocka -Wno-implicit-function-declaration
